@@ -1475,8 +1475,19 @@ async function muatCustom(paksa) {
     docs.sort((a, b) => a.id.localeCompare(b.id)); _cu.bulan = docs.map(x => x.id)
     docs.forEach((m, i) => m.j.forEach(({ k, q }) => { (_cu.jenis[k] = _cu.jenis[k] || new Array(docs.length).fill(0))[i] += +q || 0 }))
     if (!docs.length) _cu.info = 'Belum ada data barang custom — upload laporan Olsera "Item Penjualan" di Analitik → tab 🧵 Barang Custom.'
+    salinResepKeAnalitik()
   } catch (e) { console.warn('custom', e); _cu.info = e.code === 'permission-denied' ? 'Akun ini belum punya akses data custom.' : 'Data custom gagal dimuat.' }
   return _cu
+}
+// Salinan resep ke harmoni-indonesia settings/resep_custom — dibaca Analitik untuk kolom "Laku gabungan" (langsung + custom)
+async function salinResepKeAnalitik() {
+  const d = hiDb(); if (!d || !_cu) return
+  const list = (_cu.resep || []).map(r => ({ kata: r.kata || '', bahan: (r.bahan || []).map(b => ({ sku: String(b.sku || '').toUpperCase(), nama: b.nama || '', qty: +b.qty || 0 })) })).sort((a, b) => a.kata.localeCompare(b.kata))
+  try {
+    const ref = d.collection('settings').doc('resep_custom'), lama = await ref.get()
+    if (lama.exists && JSON.stringify(lama.data().list || []) === JSON.stringify(list)) return
+    await ref.set({ list, oleh: window._harmoniUserName || '', at: new Date().toISOString() })
+  } catch (e) { console.warn('salin resep ke Analitik', e) }
 }
 const kataResep = r => String(r.kata || '').toUpperCase().split(',').map(t => t.trim()).filter(Boolean)
 // Resep yang cocok untuk satu jenis: kata kunci terpanjang yang terkandung di nama jenis
@@ -1543,11 +1554,11 @@ window.simpanResepCustom = async () => {
   if (!kata) return toast('Isi kata kunci jenis custom', 'error'); if (!_cuBahan.length) return toast('Tambahkan minimal 1 bahan', 'error')
   const id = document.getElementById('cu-id').value || idSup(kata).slice(0, 120)
   try { await setDoc(doc(db, 'resep_custom', id), { kata, bahan: _cuBahan.map(b => ({ sku: b.sku, nama: b.nama || '', qty: +b.qty || 0 })), oleh: window._harmoniUserName || '', updated_at: serverTimestamp() })
-    toast('✅ Resep bahan disimpan'); batalResepCustom(); await muatCustom(true); renderCustomBahan(); if (_bl) hitungBelanja() } catch (e) { toast('Gagal: ' + e.message, 'error') }
+    toast('✅ Resep bahan disimpan'); batalResepCustom(); await muatCustom(true); await salinResepKeAnalitik(); renderCustomBahan(); if (_bl) hitungBelanja() } catch (e) { toast('Gagal: ' + e.message, 'error') }
 }
 window.batalResepCustom = () => { document.getElementById('cu-id').value = ''; document.getElementById('cu-kata').value = ''; _cuBahan = []; renderBahanForm(); document.getElementById('cu-form').open = false }
 window.hapusResepCustom = async id => { const r = _cu.resep.find(x => x.id === id); if (!r || !confirm(`Hapus resep bahan "${r.kata}"?`)) return
-  try { await deleteDoc(doc(db, 'resep_custom', id)); await muatCustom(true); renderCustomBahan(); if (_bl) hitungBelanja(); toast('Resep dihapus') } catch (e) { toast('Gagal: ' + e.message, 'error') } }
+  try { await deleteDoc(doc(db, 'resep_custom', id)); await muatCustom(true); await salinResepKeAnalitik(); renderCustomBahan(); if (_bl) hitungBelanja(); toast('Resep dihapus') } catch (e) { toast('Gagal: ' + e.message, 'error') } }
 
 // ── Pesanan dari outlet (cabang/titik) ke HQ — project harmoni-indonesia `outlet_pesanan` ──
 // diajukan (outlet) → dikirim / ditolak (HQ, di sini) → diterima (outlet, stok outlet bertambah).
