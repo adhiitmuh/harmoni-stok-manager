@@ -789,7 +789,7 @@ async function kirimHargaKeAnalitik() {   // ringkas: {SKU: {SUP: [harga, tangga
 }
 async function loadBanding() {
   document.getElementById('bh-antre').innerHTML = document.getElementById('bh-tabel').innerHTML = '<div class="loading"><div class="spinner"></div><span>Mencocokkan nota…</span></div>'
-  await muatSupplier(); await hitungBandingHarga(); renderAntre(); renderBanding()
+  await muatSupplier(); await hitungBandingHarga(); renderAntre(); renderBanding(); cekNotaDobel()
   const dl = document.getElementById('dl-produk'); if (dl && !dl.options.length) dl.innerHTML = _bh.produk.map(p => `<option value="${esc(namaProduk(p))} · ${esc(p.sku || p.id)}">`).join('')
 }
 const rpS = n => 'Rp ' + Math.round(+n || 0).toLocaleString('id-ID')
@@ -841,6 +841,41 @@ function renderBanding() {
     : `<p style="color:#999;font-size:13px">${semua ? 'Belum ada harga dari nota / penawaran.' : 'Belum ada barang yang dibeli dari 2 supplier atau lebih. Centang "tampilkan juga 1 supplier" untuk melihat semua.'}</p>`
 }
 window.renderBanding = renderBanding
+// ── Nota dobel: nota dengan supplier, tanggal, no. invoice, jenis & isi barang (nama, qty, harga) yang sama persis ──
+// Yang paling awal diinput disimpan; sisanya dihapus (salinannya disimpan di nota_dihapus supaya bisa dipulihkan). Khusus Owner.
+const waktuNota = n => { const c = n.created_at; return c?.toDate ? c.toDate().toISOString() : c?.seconds ? new Date(c.seconds * 1000).toISOString() : String(c || '') }
+async function cekNotaDobel() {
+  const box = document.getElementById('bh-dobel'); if (!box) return
+  const kartu = box.closest('.card'); if (!isOwnerSM()) { if (kartu) kartu.style.display = 'none'; return }
+  if (kartu) kartu.style.display = ''
+  box.innerHTML = '<span style="color:#666;font-size:13px">Memeriksa nota…</span>'
+  const snap = await getDocs(collection(db, 'nota')), grup = {}
+  snap.docs.forEach(d => { const n = d.data()
+    const isi = (n.items || []).map(i => [String(i.nama_barang || '').trim().toUpperCase(), +i.qty || 0, +i.harga_satuan || 0]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+    const k = JSON.stringify([String(n.supplier || '').trim().toUpperCase(), String(n.tanggal || ''), String(n.no_invoice || '').trim().toUpperCase(), n.jenis || 'nota', isi])
+    ;(grup[k] = grup[k] || []).push({ id: d.id, at: waktuNota(n), data: n }) })
+  const kelompok = Object.values(grup).filter(g => g.length > 1), dobel = []
+  kelompok.forEach(g => { g.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id)); dobel.push(...g.slice(1)) })
+  window._notaDobel = dobel
+  if (!dobel.length) { box.innerHTML = `<p style="color:#166534;font-size:13px">✅ Tidak ada nota dobel (${num(snap.size)} nota diperiksa).</p>`; return }
+  const perSup = {}; dobel.forEach(x => { const s = String(x.data.supplier || '-').toUpperCase(); perSup[s] = (perSup[s] || 0) + 1 })
+  box.innerHTML = `<p style="font-size:13px;margin-bottom:8px">Ada <b style="color:#b91c1c">${num(dobel.length)} nota dobel</b> dari ${num(snap.size)} nota — isinya sama persis (supplier, tanggal, no. invoice & barang) dengan nota lain, kemungkinan terimpor dua kali.</p>
+    <div style="font-size:12px;color:#475569;margin-bottom:10px">${Object.entries(perSup).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${esc(s)}: ${n}`).join(' · ')}</div>
+    <button class="btn btn-sm" style="background:#b91c1c;color:#fff" onclick="hapusNotaDobel()">🧹 Hapus ${num(dobel.length)} nota dobel</button>
+    <div style="font-size:11px;color:#666;margin-top:6px">Nota yang paling awal diinput tetap disimpan. Salinan yang dihapus disimpan di arsip, jadi bisa dipulihkan bila perlu.</div>`
+}
+window.hapusNotaDobel = async () => {
+  const dobel = window._notaDobel || []; if (!dobel.length || !isOwnerSM()) return
+  if (!confirm(`Hapus ${dobel.length} nota dobel?\nSatu salinan setiap nota tetap disimpan. Yang dihapus diarsipkan.`)) return
+  const box = document.getElementById('bh-dobel'), oleh = window._harmoniUserName || ''
+  try {
+    for (let i = 0; i < dobel.length; i += 200) { const b = writeBatch(db)
+      dobel.slice(i, i + 200).forEach(x => { b.set(doc(db, 'nota_dihapus', x.id), { ...x.data, alasan_hapus: 'nota dobel (isi sama persis)', dihapus_oleh: oleh, dihapus_at: serverTimestamp() }); b.delete(doc(db, 'nota', x.id)) })
+      await b.commit(); if (box) box.innerHTML = `<span style="font-size:13px">Menghapus… ${Math.min(i + 200, dobel.length)}/${dobel.length}</span>` }
+    toast(`✅ ${dobel.length} nota dobel dihapus`); window._notaDobel = []
+    await hitungBandingHarga(); renderAntre(); renderBanding(); cekNotaDobel()
+  } catch (e) { toast('Gagal: ' + e.message, 'error'); cekNotaDobel() }
+}
 // Riwayat harga per supplier: harga terakhir dibanding harga sebelumnya yang BERBEDA (naik/turun/sama sejak), daftar lengkap bisa dibuka
 function trenHarga(e, K, n) {
   const r = (e.riwayat || []).filter(x => x.harga > 0); if (!r.length) return ''
