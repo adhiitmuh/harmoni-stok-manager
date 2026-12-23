@@ -8,7 +8,7 @@ Aturan kerja lintas app: lihat `harmoni-indonesia/CLAUDE.md`. Naikkan `?v=` di l
 ## Koleksi (harmoni-stok)
 - `products/{SKU}` — sku, name, variant_names, category, lokasi[], stock_qty_toko/gudang, buy_price_toko/gudang (modal), pos_sell_price, supplier (utama), modal_baru_olsera (tanda modal naik >10%)
 - `nota` — {supplier, tanggal, no_invoice, jenis:'nota'|'penawaran'|'catatan', items:[{nama_barang, sku?, qty, harga_satuan}]}
-- `supplier/{ID}` — {nama, lama (hari kirim), wa, catatan}
+- `supplier/{ID}` — {nama, lama (hari kirim), wa, catatan, asal (kota)}
 - `cocok_nota/{kunci nama}` — {nama, sku|null, status:'cocok'|'otomatis'|'abaikan'} jawaban konfirmasi nama nota ↔ produk (tidak ditanya lagi)
 - `kualitas/{SKU__SUP}` — {sku, supplier, nilai 1–5, catatan}
 - `musim/{id}` — {nama, mulai:'MM-DD', selesai:'MM-DD', faktor, ingat (minggu), mode:'faktor'|'tahunlalu', kata:'A, B', sku[], catatan}. Mode `tahunlalu` (seragam sekolah): sejak masa persiapan, target belanja = total terjual di bulan musim 12 bulan terakhir × faktor (minimal kebutuhan biasa); template Tahun ajaran = 06-01..07-31, disiapkan 34 minggu (±8 bln). berulang tiap tahun; sejak `ingat` minggu sebelum mulai s/d selesai, laku barang cocok (sku/kata di nama+kategori) = max(laku, laku bulan biasa × faktor) di Daftar Belanja + kartu pengingat Dashboard. "Cari dari data penjualan" = barang yang terjual ≥1,5× di bulan musim (riwayat `penjualan_operator`, label bulan 'Nov-26').
@@ -29,7 +29,7 @@ Aturan kerja lintas app: lihat `harmoni-indonesia/CLAUDE.md`. Naikkan `?v=` di l
 ## Halaman
 Dashboard (ringkasan keputusan: penjualan hilang, toko kosong gudang ada, modal tertahan, modal naik, margin tipis) ·
 Input Nota/Harga (jenis, tempel daftar harga, pilih produk) · Isi HPP · Upload Olsera · Update Stok (filter kondisi, supplier per barang, set massal) ·
-Supplier (lama kirim, usulan dari nota, rata-rata kualitas) · Banding Harga (antrean konfirmasi, harga per supplier, kualitas, jadikan utama) ·
+Supplier (asal, lama kirim, usulan dari nota, rata-rata kualitas) · Banding Harga (antrean konfirmasi, harga per supplier + asal, tren harga ▲▼ vs harga berbeda sebelumnya & 📈 riwayat dari semua nota, kualitas, jadikan utama) ·
 Belanja (opsi "hanya barang yang diisi di 🛒 Pesan" `bl-hanyafinal`; link `#belanja&kat=…&final=1` dari Ringkasan Pesanan Analitik; budget → prioritas kosong&laku lalu untung/Rp modal; butuh = laku×lama stok + laku selama kirim − stok − sudah di-PO, atau Final Order; supplier rekomendasi/utama/tercepat; PO per supplier via link WA + cetak; Barang datang → nota + stok + modal) · Rekonsiliasi.
 Opname (hitung, scan +1, setujui/tolak, lama belum dihitung). Kalender musim (persiapan diisi dalam bulan, disimpan minggu `ingat`; template Tahun ajaran 10 bulan) & 🗓️ Kalender laku (pola laku Jan–Des per kata kunci/kategori dari riwayat Analitik, puncak = bulan tertinggi + tetangga ≥1,5× rata-rata, tombol Jadikan musim; 🤖 Deteksi musim otomatis = pola per kategori, kategori musiman bila puncak ≥1,8× rata-rata & porsi bulan ramai ≥30%, ≤4 bulan, butuh ≥12 bulan data) ada di halaman Belanja. Baris Belanja: angka dalam kotak `.bl-stat`. Menu bawah HP bisa digeser (10 menu).
 

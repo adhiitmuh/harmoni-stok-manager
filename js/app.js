@@ -662,8 +662,8 @@ async function loadSupplier() {
   const kq = {}; try { (await getDocs(collection(db, 'kualitas'))).docs.forEach(d => { const k = d.data(); if (+k.nilai > 0) { const x = kq[k.supplier] = kq[k.supplier] || { t: 0, n: 0 }; x.t += +k.nilai; x.n++ } }) } catch (e) {}
   let dariNota = []
   try { dariNota = [...new Set((await getDocs(collection(db, 'nota'))).docs.map(d => String(d.data().supplier || '').trim().toUpperCase()).filter(Boolean))].filter(n => !list.some(s => s.nama === n)) } catch (e) {}
-  document.getElementById('sup-list').innerHTML = (list.length ? `<div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Lama kirim</th><th>Kualitas</th><th>No. WA</th><th>Barang</th><th>Catatan</th><th></th></tr></thead><tbody>${list.map(s => `<tr>
-      <td><b>${esc(s.nama)}</b></td><td>${s.lama ? s.lama + ' hari' : '<span style="color:#b91c1c;font-weight:700">belum diisi</span>'}</td>
+  document.getElementById('sup-list').innerHTML = (list.length ? `<div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Asal</th><th>Lama kirim</th><th>Kualitas</th><th>No. WA</th><th>Barang</th><th>Catatan</th><th></th></tr></thead><tbody>${list.map(s => `<tr>
+      <td><b>${esc(s.nama)}</b></td><td>${s.asal ? esc(s.asal) : '<span style="color:#999;font-size:12px">—</span>'}</td><td>${s.lama ? s.lama + ' hari' : '<span style="color:#b91c1c;font-weight:700">belum diisi</span>'}</td>
       <td style="white-space:nowrap">${kq[s.nama] ? `⭐ ${(kq[s.nama].t / kq[s.nama].n).toFixed(1)} <span style="font-size:11px;color:#666">(${kq[s.nama].n} barang)</span>` : '<span style="color:#999;font-size:12px">belum dinilai</span>'}</td>
       <td>${s.wa ? `<a href="https://api.whatsapp.com/send?phone=${String(s.wa).replace(/\D/g, '').replace(/^0/, '62')}" target="_blank">${esc(s.wa)}</a>` : '—'}</td>
       <td>${num(jml[s.nama] || 0)} <a href="#" onclick="lihatBarangSupplier('${jsStr(s.nama)}');return false" style="font-size:12px">lihat</a></td><td style="font-size:12px;color:#666">${esc(s.catatan || '')}</td>
@@ -671,19 +671,19 @@ async function loadSupplier() {
     + (dariNota.length ? `<div style="margin-top:12px;font-size:12px;color:#92400e;background:#fffbeb;border-radius:8px;padding:8px 10px">Ada di nota tapi belum terdaftar: ${dariNota.map(n => `<a href="#" onclick="isiFormSupplier('${jsStr(n)}');return false"><b>${esc(n)}</b></a>`).join(', ')} — ketuk untuk menambahkan.</div>` : '')
 }
 window.isiFormSupplier = n => { resetFormSupplier(); document.getElementById('sup-nama').value = n; scrollTo({ top: 0, behavior: 'smooth' }); document.getElementById('sup-lama').focus() }
-window.resetFormSupplier = () => { ['sup-nama', 'sup-wa', 'sup-lama', 'sup-cat'].forEach(i => document.getElementById(i).value = ''); document.getElementById('sup-nama').dataset.lama = ''; document.getElementById('sup-form-judul').textContent = '+ Tambah supplier' }
+window.resetFormSupplier = () => { ['sup-nama', 'sup-wa', 'sup-lama', 'sup-cat', 'sup-asal'].forEach(i => document.getElementById(i).value = ''); document.getElementById('sup-nama').dataset.lama = ''; document.getElementById('sup-form-judul').textContent = '+ Tambah supplier' }
 window.ubahSupplier = id => { const s = supplierList.find(x => x.id === id); if (!s) return
-  document.getElementById('sup-nama').value = s.nama; document.getElementById('sup-nama').dataset.lama = s.nama; document.getElementById('sup-wa').value = s.wa || ''; document.getElementById('sup-lama').value = s.lama || ''; document.getElementById('sup-cat').value = s.catatan || ''
+  document.getElementById('sup-nama').value = s.nama; document.getElementById('sup-nama').dataset.lama = s.nama; document.getElementById('sup-wa').value = s.wa || ''; document.getElementById('sup-lama').value = s.lama || ''; document.getElementById('sup-cat').value = s.catatan || ''; document.getElementById('sup-asal').value = s.asal || ''
   document.getElementById('sup-form-judul').textContent = '✏️ Ubah supplier ' + s.nama; scrollTo({ top: 0, behavior: 'smooth' }) }
 window.simpanSupplier = async () => {
   const nama = document.getElementById('sup-nama').value.trim().toUpperCase(), lamaNama = document.getElementById('sup-nama').dataset.lama || ''
-  const lama = parseInt(document.getElementById('sup-lama').value) || 0, wa = document.getElementById('sup-wa').value.trim(), catatan = document.getElementById('sup-cat').value.trim()
+  const lama = parseInt(document.getElementById('sup-lama').value) || 0, wa = document.getElementById('sup-wa').value.trim(), catatan = document.getElementById('sup-cat').value.trim(), asal = (document.getElementById('sup-asal')?.value || '').trim()
   if (!nama) return toast('Isi nama supplier', 'error'); if (!lama) return toast('Isi lama kirim (hari)', 'error')
   await muatSupplier()
   if (lamaNama !== nama && supplierList.some(s => s.nama === nama)) return toast('Supplier itu sudah ada', 'error')
   try {
-    await setDoc(doc(db, 'supplier', idSup(nama)), { nama, lama, wa, catatan, updated_at: serverTimestamp() })
-    const supInfo = { [nama]: { lama, wa } }, pas = []
+    await setDoc(doc(db, 'supplier', idSup(nama)), { nama, lama, wa, catatan, asal, updated_at: serverTimestamp() })
+    const supInfo = { [nama]: { lama, wa, asal } }, pas = []
     if (lamaNama && lamaNama !== nama) {   // ganti nama → pindahkan barangnya
       await deleteDoc(doc(db, 'supplier', idSup(lamaNama))); supInfo[lamaNama] = null
       const produk = (await produkSemua()).filter(p => p.supplier === lamaNama)
@@ -828,11 +828,12 @@ function renderBanding() {
   const hemat = r => { const u = r.s.find(([n]) => n === r.p.supplier), b = terbaik(r); return u && b && b[0] !== u[0] && b[1].harga < u[1].harga ? u[1].harga - b[1].harga : 0 }
   rows.sort((a, b) => hemat(b) * Math.max(1, lakuSku(b.p)) - hemat(a) * Math.max(1, lakuSku(a.p)) || b.s.length - a.s.length)
   const lamaSup = n => +(supplierList?.find(x => x.nama === n)?.lama) || 0
+  const asalSup = n => supplierList?.find(x => x.nama === n)?.asal || ''
   document.getElementById('bh-tabel').innerHTML = rows.length ? `<div style="font-size:12px;color:#666;margin-bottom:8px">${rows.length} barang · harga = harga beli terakhir di nota tiap supplier</div>` + rows.slice(0, 200).map(r => {
     const min = r.s[0][1].harga, h = hemat(r), best = terbaik(r)
     return `<div class="bh-kartu"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><div><b>${esc(namaProduk(r.p))}</b> <span style="font-size:12px;color:#666">${esc(r.K)}${lakuSku(r.p) ? ' · laku ' + lakuSku(r.p) + '/bln' : ''}</span></div>
       ${h > 0 ? `<span style="font-size:12px;font-weight:700;color:#166534;background:#dcfce7;border-radius:999px;padding:2px 10px">pindah ke ${esc(best[0])} hemat ${rpS(h)}/pcs${lakuSku(r.p) ? ' ≈ ' + rpS(h * lakuSku(r.p)) + '/bln' : ''}</span>` : ''}</div>
-      <table style="margin-top:6px"><tbody>${r.s.map(([n, e]) => `<tr><td style="width:40%">${n === r.p.supplier ? '⭐ ' : ''}<b>${esc(n)}</b>${n === r.p.supplier ? ' <span style="font-size:11px;color:#666">(utama)</span>' : ''}</td>
+      <table style="margin-top:6px"><tbody>${r.s.map(([n, e]) => `<tr><td style="width:40%">${n === r.p.supplier ? '⭐ ' : ''}<b>${esc(n)}</b>${n === r.p.supplier ? ' <span style="font-size:11px;color:#666">(utama)</span>' : ''}${asalSup(n) ? `<div style="font-size:11px;color:#666">📍 ${esc(asalSup(n))}</div>` : ''}${trenHarga(e, r.K, n)}</td>
         <td class="number" style="font-weight:700;color:${e.harga === min ? '#166534' : '#b91c1c'}">${rpS(e.harga)}${e.harga === min && r.s.length > 1 ? ' ✓ termurah' : ` <span style="font-size:11px;font-weight:400">(+${rpS(e.harga - min)})</span>`}${r.s.length > 1 && best && best[0] === n ? '<div style="font-size:11px;color:#166534">🏆 rekomendasi (harga + kualitas)</div>' : ''}</td>
         <td>${bintang(r.K, n)}</td>
         <td style="font-size:12px;color:#666"><span class="badge-jenis" style="background:${JENIS_NOTA[e.jenis][1]};color:${JENIS_NOTA[e.jenis][2]}">${JENIS_NOTA[e.jenis][0]}</span>${e.pernahBeli ? '' : ' <span class="badge-jenis" style="background:#fae8ff;color:#86198f">calon</span>'} ${esc(e.tanggal)}${lamaSup(n) ? ' · kirim ' + lamaSup(n) + ' hr' : ''}<br><span style="font-size:11px">"${esc(e.nama)}"</span></td>
@@ -840,6 +841,20 @@ function renderBanding() {
     : `<p style="color:#999;font-size:13px">${semua ? 'Belum ada harga dari nota / penawaran.' : 'Belum ada barang yang dibeli dari 2 supplier atau lebih. Centang "tampilkan juga 1 supplier" untuk melihat semua.'}</p>`
 }
 window.renderBanding = renderBanding
+// Riwayat harga per supplier: harga terakhir dibanding harga sebelumnya yang BERBEDA (naik/turun/sama sejak), daftar lengkap bisa dibuka
+function trenHarga(e, K, n) {
+  const r = (e.riwayat || []).filter(x => x.harga > 0); if (!r.length) return ''
+  const akhir = r[0], beda = r.find(x => x.harga !== akhir.harga)
+  const tg = t => t ? String(t).slice(0, 10).split('-').reverse().join('/') : '-'
+  let tanda = ''
+  if (beda) { const sel = akhir.harga - beda.harga, pct = Math.round(sel / beda.harga * 100)
+    tanda = sel > 0 ? `<span style="color:#b91c1c;font-weight:700">▲ naik ${rpS(sel)} (${pct}%)</span> dari ${rpS(beda.harga)} (${tg(beda.tanggal)})`
+                    : `<span style="color:#166534;font-weight:700">▼ turun ${rpS(-sel)} (${-pct}%)</span> dari ${rpS(beda.harga)} (${tg(beda.tanggal)})` }
+  else if (r.length > 1) tanda = `<span style="color:#475569">= sama sejak ${tg(r[r.length - 1].tanggal)}</span>`
+  const id = 'rh_' + (K + '_' + n).replace(/[^A-Za-z0-9]/g, '_')
+  return `<div style="font-size:11px;margin-top:2px">${tanda}${r.length > 1 ? ` <a href="#" onclick="const x=document.getElementById('${id}');x.style.display=x.style.display==='none'?'':'none';return false">📈 riwayat (${r.length})</a>` : ''}</div>`
+    + (r.length > 1 ? `<div id="${id}" style="display:none;font-size:11px;color:#475569;margin-top:4px;border-left:2px solid #cbd5e1;padding-left:6px">${r.slice(0, 20).map(x => `${tg(x.tanggal)} · <b>${rpS(x.harga)}</b>${x.qty ? ' · ' + num(x.qty) + ' pcs' : ''} · ${esc(JENIS_NOTA[x.jenis]?.[0] || x.jenis)}`).join('<br>')}</div>` : '')
+}
 // Kualitas per barang per supplier: ⭐1–5 + catatan (bahan tipis, jahitan, warna luntur, dsb.)
 function bintang(K, n) {
   const k = _bh.kual[K + '|' + n] || {}, v = +k.nilai || 0, a = jsStr(K), b = jsStr(n)
@@ -857,7 +872,7 @@ window.jadikanUtama = async (id, n) => {
   const p = _bh.produk.find(x => x.id === id); if (!p) return
   try { await muatSupplier(); if (!supplierList.some(s => s.nama === n)) { await setDoc(doc(db, 'supplier', idSup(n)), { nama: n, lama: 0, wa: '', catatan: 'dibuat dari nota', updated_at: serverTimestamp() }); await muatSupplier(true) }
     await updateDoc(doc(db, 'products', id), { supplier: n, updated_at: serverTimestamp() }); p.supplier = n
-    const si = supplierList.find(s => s.nama === n); sinkronSupplierKeAnalitik([[p.sku || id, n]], { [n]: { lama: +si?.lama || 0, wa: si?.wa || '' } })
+    const si = supplierList.find(s => s.nama === n); sinkronSupplierKeAnalitik([[p.sku || id, n]], { [n]: { lama: +si?.lama || 0, wa: si?.wa || '', asal: si?.asal || '' } })
     toast(`⭐ ${n} jadi supplier utama ${p.sku || id}`); renderBanding() } catch (e) { toast('Gagal: ' + e.message, 'error') }
 }
 
