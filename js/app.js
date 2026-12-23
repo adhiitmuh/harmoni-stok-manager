@@ -777,11 +777,12 @@ const ukuranPj = (produk, varian) => { const u = _pj?.h?.[produk]; if (!u) retur
   for (const c of ['No. ' + v, v, 'UK ' + v]) if (u[c] != null) return { ukuran: c, harga: +u[c] }
   return null }
 const varianP = p => { const v = String(p.variant_names || p.variant_label || '').trim(); return v && v.toLowerCase() !== 'nan' ? v : '' }
+// Harga penjahit HANYA dipakai untuk barang yang sudah disetujui (status 'cocok'). Tebakan = saran saja,
+// karena sebagian seragam dibeli dari toko lain (bukan penjahit).
 function produkPjDari(p) {
-  const k = kunciPj(p.name), c = _pj?.cocok?.[k]
-  if (c && c.status === 'bukan') return null
-  const produk = c?.produk || tebakPj(p.name, [p]); if (!produk) return null
-  const u = ukuranPj(produk, varianP(p)); return u ? { produk, ...u, otomatis: !c } : null
+  const c = _pj?.cocok?.[kunciPj(p.name)]
+  if (!c || c.status !== 'cocok' || !c.produk) return null
+  const u = ukuranPj(c.produk, varianP(p)); return u ? { produk: c.produk, ...u, otomatis: false } : null
 }
 async function muatHargaPenjahit() {
   const d = hiDb(); if (!d) return _pj = null
@@ -896,16 +897,16 @@ function renderCocokPj() {
   const q = (document.getElementById('bh-pj-cari')?.value || '').trim().toUpperCase(), f = document.getElementById('bh-pj-f')?.value || 'perlu'
   const tampil = L.filter(g => (!q || g.k.includes(q)) && (f === 'semua' || (f === 'perlu' && (g.status === 'belum' || g.status === 'otomatis')) || f === g.status)).sort((a, b) => a.k.localeCompare(b.k))
   const n = st => L.filter(g => g.status === st).length, opsi = Object.keys(_pj.h).sort()
-  const warna = { cocok: ['#dcfce7', '#166534', '✓ cocok'], otomatis: ['#fef9c3', '#854d0e', 'tebakan — cek'], belum: ['#fee2e2', '#991b1b', 'belum dipilih'], bukan: ['#f1f5f9', '#475569', 'bukan barang penjahit'] }
-  box.innerHTML = `<p style="font-size:13px;color:#475569;margin-bottom:8px">Harga beli seragam diambil dari <b>Sistem Penjahit (toko Harmoni Indonesia)</b>, diperbarui ${esc(String(_pj.at).slice(0, 10).split('-').reverse().join('/'))}. Cocokkan sekali per nama barang — ukuran (varian) dicocokkan otomatis.</p>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;font-size:12px"><span class="bl-tag" style="background:#dcfce7;color:#166534">${n('cocok')} cocok</span><span class="bl-tag" style="background:#fef9c3;color:#854d0e">${n('otomatis')} tebakan</span><span class="bl-tag" style="background:#fee2e2;color:#991b1b">${n('belum')} belum dipilih</span><span class="bl-tag" style="background:#f1f5f9;color:#475569">${n('bukan')} bukan barang penjahit</span></div>
+  const warna = { cocok: ['#dcfce7', '#166534', '✓ dipakai'], otomatis: ['#fef9c3', '#854d0e', 'saran — belum dipakai'], belum: ['#fee2e2', '#991b1b', 'belum dipilih'], bukan: ['#f1f5f9', '#475569', 'bukan dari penjahit'] }
+  box.innerHTML = `<p style="font-size:13px;color:#475569;margin-bottom:8px">Harga beli seragam diambil dari <b>Sistem Penjahit (toko Harmoni Indonesia)</b>, diperbarui ${esc(String(_pj.at).slice(0, 10).split('-').reverse().join('/'))}. Cocokkan sekali per nama barang — ukuran (varian) dicocokkan otomatis. <b>Harga penjahit baru dipakai setelah disetujui.</b> Barang yang dibeli dari toko lain: pilih <b>✕ Bukan dari penjahit</b>.</p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;font-size:12px"><span class="bl-tag" style="background:#dcfce7;color:#166534">${n('cocok')} cocok</span><span class="bl-tag" style="background:#fef9c3;color:#854d0e">${n('otomatis')} saran</span><span class="bl-tag" style="background:#fee2e2;color:#991b1b">${n('belum')} belum dipilih</span><span class="bl-tag" style="background:#f1f5f9;color:#475569">${n('bukan')} bukan dari penjahit</span></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><input type="search" id="bh-pj-cari" value="${esc(q)}" placeholder="🔍 Cari nama barang…" oninput="clearTimeout(window._pjT);window._pjT=setTimeout(renderCocokPj,250)" style="flex:1;min-width:180px;padding:7px 10px;border:1.5px solid #e5e5e5;border-radius:8px;font-size:13px">
-      <select id="bh-pj-f" onchange="renderCocokPj()" style="padding:7px 10px;border:1.5px solid #e5e5e5;border-radius:8px;font-size:13px">${[['perlu', 'Perlu dicek'], ['semua', 'Semua'], ['cocok', 'Sudah cocok'], ['bukan', 'Bukan barang penjahit']].map(([v, l]) => `<option value="${v}"${v === f ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      ${n('otomatis') ? `<button class="btn btn-primary btn-sm" onclick="setujuiSemuaPj()">✓ Setujui semua tebakan (${n('otomatis')})</button>` : ''}</div>
+      <select id="bh-pj-f" onchange="renderCocokPj()" style="padding:7px 10px;border:1.5px solid #e5e5e5;border-radius:8px;font-size:13px">${[['perlu', 'Perlu dicek'], ['semua', 'Semua'], ['cocok', 'Sudah dipakai'], ['bukan', 'Bukan dari penjahit']].map(([v, l]) => `<option value="${v}"${v === f ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      ${n('otomatis') ? `<button class="btn btn-primary btn-sm" onclick="setujuiSemuaPj()">✓ Setujui semua saran (${n('otomatis')})</button>` : ''}</div>
     <div class="table-wrap"><table style="font-size:12.5px"><thead><tr><th>Nama barang (Olsera)</th><th class="number">Ukuran</th><th>Produk di Sistem Penjahit</th><th>Status</th><th>Contoh harga</th></tr></thead><tbody>
     ${tampil.slice(0, 150).map(g => { const w = warna[g.status], cth = g.produk ? g.sku.map(p => ({ v: varianP(p), u: ukuranPj(g.produk, varianP(p)) })).find(x => x.u) : null
       return `<tr><td><b>${esc(g.nama)}</b></td><td class="number">${g.produk ? `${g.ok}/${g.sku.length}` : g.sku.length}</td>
-        <td><select onchange="pilihPj('${jsStr(g.k)}',this.value)" style="max-width:260px;padding:5px 8px;border:1.5px solid #e5e5e5;border-radius:8px;font-size:12.5px"><option value="">— pilih produk —</option>${opsi.map(o => `<option value="${esc(o)}"${o === g.produk ? ' selected' : ''}>${esc(o)}</option>`).join('')}<option value="__bukan"${g.status === 'bukan' ? ' selected' : ''}>✕ Bukan barang penjahit</option></select>
+        <td><select onchange="pilihPj('${jsStr(g.k)}',this.value)" style="max-width:260px;padding:5px 8px;border:1.5px solid #e5e5e5;border-radius:8px;font-size:12.5px"><option value="">— pilih produk —</option>${opsi.map(o => `<option value="${esc(o)}"${o === g.produk ? ' selected' : ''}>${esc(o)}</option>`).join('')}<option value="__bukan"${g.status === 'bukan' ? ' selected' : ''}>✕ Bukan dari penjahit (beli dari toko lain)</option></select>
           ${g.status === 'otomatis' ? `<button class="btn btn-sm" style="background:#dcfce7;color:#166534;margin-left:4px" onclick="pilihPj('${jsStr(g.k)}','${jsStr(g.produk)}')">✓ Benar</button>` : ''}</td>
         <td><span class="bl-tag" style="background:${w[0]};color:${w[1]}">${w[2]}</span></td><td style="font-size:12px;color:#475569">${cth ? `${esc(cth.v)} → ${esc(cth.u.ukuran)}: <b>${rpS(cth.u.harga)}</b>` : g.produk ? '<span style="color:#b91c1c">ukuran tidak cocok</span>' : '—'}</td></tr>` }).join('') || '<tr><td colspan="5" style="color:#666">Tidak ada yang perlu dicek. ✅</td></tr>'}
     </tbody></table></div>${tampil.length > 150 ? `<p style="font-size:12px;color:#666">… ${tampil.length - 150} lagi — pakai pencarian.</p>` : ''}`
@@ -926,7 +927,7 @@ window.setujuiSemuaPj = async () => {
   const g = {}; _bh.produk.forEach(p => { const k = kunciPj(p.name); if (k && !_pj.cocok[k]) (g[k] = g[k] || []).push(p) })
   const ubah = {}; Object.entries(g).forEach(([k, skus]) => { const t = tebakPj(skus[0].name, skus); if (t) ubah[k] = { produk: t, status: 'cocok' } })
   if (!Object.keys(ubah).length) return
-  if (!confirm(`Setujui ${Object.keys(ubah).length} tebakan pencocokan?\nPeriksa dulu daftarnya — bisa diubah lagi kapan saja.`)) return
+  if (!confirm(`Setujui ${Object.keys(ubah).length} saran pencocokan?\nHarga penjahit akan dipakai sebagai harga beli barang-barang ini.\nPastikan tidak ada yang sebenarnya dibeli dari toko lain — bisa diubah lagi kapan saja.`)) return
   try { await simpanCocokPj(ubah); toast(`✓ ${Object.keys(ubah).length} barang dicocokkan`); await hitungBandingHarga(); renderBanding(); renderCocokPj() } catch (e) { toast('Gagal: ' + e.message, 'error') }
 }
 // ── Nota dobel: nota dengan supplier, tanggal, no. invoice, jenis & isi barang (nama, qty, harga) yang sama persis ──
