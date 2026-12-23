@@ -1,7 +1,7 @@
 import { db } from './firebase-config.js';
 import {
   collection, getDocs, getDoc, addDoc, doc, updateDoc,
-  query, where, orderBy, limit, serverTimestamp, writeBatch, setDoc, deleteDoc
+  query, where, orderBy, limit, serverTimestamp, writeBatch, setDoc, deleteDoc, Timestamp
 } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 // ── Toast ──────────────────────────────────────────────────────────────────
@@ -49,12 +49,11 @@ async function loadDashboard() {
   el('dash-content').style.display = 'none';
 
   try {
-    const [prodSnap, notaSnap] = await Promise.all([
-      getDocs(collection(db, 'products')),
+    const [products, notaSnap] = await Promise.all([
+      produkSemua(),
       getDocs(query(collection(db, 'nota'), orderBy('created_at', 'desc'), limit(200))),
     ]);
 
-    const products = prodSnap.docs.map(d => d.data());
     const notas    = notaSnap.docs.map(d => d.data());
     bangunModalAnalitik(false, products);
     renderRingkasan(products);
@@ -232,7 +231,7 @@ window.submitNota = async () => {
       supplier, tanggal, no_invoice: no_inv, items, jenis,
       created_at: serverTimestamp(),
     });
-    toast(`✅ ${items.length} item dari ${supplier} disimpan (${JENIS_NOTA[jenis][0]})`); _bh = null;
+    notaBasi(); toast(`✅ ${items.length} item dari ${supplier} disimpan (${JENIS_NOTA[jenis][0]})`); _bh = null;
 
     // Reset form
     document.getElementById('nota-supplier').value = '';
@@ -274,8 +273,7 @@ async function loadHpp() {
   document.getElementById('hpp-loading').style.display = 'flex';
   document.getElementById('hpp-content').style.display = 'none';
 
-  const snap = await getDocs(collection(db, 'products'));
-  const all  = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  const all  = await produkSemua();
 
   hppData = all.filter(p =>
     p.lokasi?.includes(hppLokasi) &&
@@ -382,8 +380,7 @@ async function loadRekonsiliasi() {
   const content = document.getElementById('rekon-content');
   loading.style.display = 'flex'; content.style.display = 'none';
 
-  const snap = await getDocs(collection(db, 'products'));
-  const all  = snap.docs.map(d => d.data());
+  const all  = await produkSemua();
 
   const onlyT = all.filter(p => p.lokasi?.length === 1 && p.lokasi[0] === 'toko');
   const onlyG = all.filter(p => p.lokasi?.length === 1 && p.lokasi[0] === 'gudang');
@@ -509,7 +506,7 @@ window.uploadToFirestore = async (lokasi) => {
     const BATCH = 400;
 
     addLog(`🚀 Memulai upload <strong>${total.toLocaleString('id-ID')}</strong> produk (${lokasi})...`);
-    const lamaMap = {}; (await getDocs(collection(db, 'products'))).docs.forEach(d => { lamaMap[d.id] = d.data() }); const riwModal = []
+    const lamaMap = {}; (await produkSemua({ paksa: true })).forEach(p => { lamaMap[p.id] = p }); const riwModal = []
 
     for (let i = 0; i < total; i += BATCH) {
       const chunk = rows.slice(i, i + BATCH);
@@ -568,7 +565,7 @@ window.uploadToFirestore = async (lokasi) => {
     }
     addLog(`<strong style="color:#16a34a">✅ Upload selesai! ${total.toLocaleString('id-ID')} produk ${lokasi} berhasil disinkronkan.</strong>`);
     toast(`✅ ${total.toLocaleString('id-ID')} produk ${lokasi} berhasil diupload`);
-    stokAllData = []; // reset cache stok
+    produkBasi(); // cek ulang perubahan ke server pada pembukaan berikutnya
     invalidateDashboard();
   } catch (e) {
     addLog(`<span style="color:red">❌ Error: ${e.message}</span>`);
@@ -621,7 +618,7 @@ let _modalDibangun = false
 async function bangunModalAnalitik(paksa, produk) {
   const d = hiDb(); if (!d || (_modalDibangun && !paksa)) return
   try {
-    const list = produk || (await getDocs(collection(db, 'products'))).docs.map(x => x.data())
+    const list = produk || await produkSemua()
     const m = {}, sk = {}; list.forEach(p => { const K = String(p.sku || '').toUpperCase(), v = (+p.buy_price_toko > 0 ? +p.buy_price_toko : +p.buy_price_gudang) || 0; if (K && v > 0) m[K] = v; if (K && p.supplier) sk[K] = p.supplier })
     const sup = {}; (await muatSupplier(true)).forEach(x => { sup[x.nama] = { lama: +x.lama || 0, wa: x.wa || '' } })
     await d.collection('settings').doc('modal_produk').set({ m, s: sk, sup, updated_at: firebase.firestore.FieldValue.serverTimestamp(), updated_by: (window._harmoniUserName || '') + ' (Stok Manager)' })
@@ -643,10 +640,57 @@ async function muatSupplier(paksa) {
   const dl = document.getElementById('dl-sup'); if (dl) dl.innerHTML = supplierList.map(s => `<option value="${esc(s.nama)}">`).join('')
   return supplierList
 }
-async function produkSemua() {
-  if (!stokAllData.length) { const snap = await getDocs(collection(db, 'products')); stokAllData = snap.docs.map(d => ({ id: d.id, ...d.data() })) }
-  return stokAllData
+// ── Hemat bacaan database (kuota harian paket gratis Firebase) ─────────────────────────────────────
+// Produk (±6.000 dokumen) disimpan di perangkat (IndexedDB). Setiap dibuka hanya produk yang BERUBAH sejak sinkron
+// terakhir yang diambil (updated_at > cap waktu server terbaru yang sudah dimiliki — waktu server, jadi tidak ada celah). Penuh hanya bila belum ada salinan, salinan > 24 jam
+// (menangkap produk terhapus), atau Bapak menekan "Muat ulang penuh". Dalam 60 detik dipakai ulang tanpa bertanya server.
+// Semua penulisan products WAJIB menyertakan updated_at: serverTimestamp() supaya ikut terambil.
+const IDB_SM = 'stok-manager-cache', PENUH_MS = 24 * 3600e3
+let _prodAt = 0, _prodJalan = null
+function idbSM() { return new Promise((res, rej) => { const r = indexedDB.open(IDB_SM, 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) }) }
+async function idbAmbil(k) { try { const d = await idbSM(); return await new Promise(res => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null) }) } catch (e) { return null } }
+async function idbSimpan(k, v) { try { const d = await idbSM(); await new Promise(res => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = res }) } catch (e) {} }
+const detikTs = t => t?.seconds ?? (t?.toDate ? Math.floor(t.toDate().getTime() / 1000) : typeof t === 'string' ? Math.floor(Date.parse(t) / 1000) || 0 : 0)
+const polosTs = o => { const x = { ...o }; for (const k in x) { const v = x[k]; if (v && typeof v === 'object' && typeof v.seconds === 'number' && typeof v.nanoseconds === 'number') x[k] = { seconds: v.seconds, nanoseconds: v.nanoseconds } } return x }
+window._statBaca = { penuh: 0, ubah: 0, dokumen: 0 }
+async function produkSemua(opsi = {}) {
+  if (!opsi.paksa && stokAllData.length && Date.now() - _prodAt < 60e3) return stokAllData
+  if (_prodJalan) return _prodJalan
+  _prodJalan = (async () => {
+    const simpan = stokAllData.length ? null : await idbAmbil('products')
+    if (simpan && !stokAllData.length) { stokAllData = simpan.list || []; window._prodPenuhAt = simpan.penuhAt || 0 }
+    const penuh = opsi.penuh || !stokAllData.length || Date.now() - (window._prodPenuhAt || 0) > PENUH_MS
+    if (penuh) {
+      const snap = await getDocs(collection(db, 'products')); stokAllData = snap.docs.map(d => ({ id: d.id, ...polosTs(d.data()) })); window._prodPenuhAt = Date.now()
+      window._statBaca.penuh++; window._statBaca.dokumen += snap.size
+    } else {
+      // Cap waktu server terbaru (presisi nanodetik) → hanya dokumen yang ditulis SESUDAHNYA yang dibaca
+      let mS = 0, mN = 0
+      stokAllData.forEach(p => { const t = p.updated_at; let sd, nd = 0
+        if (t && typeof t.seconds === 'number') { sd = t.seconds; nd = t.nanoseconds || 0 } else { sd = detikTs(t); if (typeof t === 'string') { const ms = Date.parse(t); if (ms) { sd = Math.floor(ms / 1000); nd = (ms % 1000) * 1e6 } } }
+        if (sd > mS || (sd === mS && nd > mN)) { mS = sd; mN = nd } })
+      const sejak = typeof Timestamp === 'function' ? new Timestamp(mS, mN) : Timestamp.fromMillis(mS * 1000 + Math.floor(mN / 1e6))
+      const snap = await getDocs(query(collection(db, 'products'), where('updated_at', '>', sejak)))
+      if (snap.size) { const idx = new Map(stokAllData.map((p, i) => [p.id, i])); snap.docs.forEach(d => { const baru = { id: d.id, ...polosTs(d.data()) }, i = idx.get(d.id); if (i == null) stokAllData.push(baru); else Object.keys(stokAllData[i]).forEach(k => delete stokAllData[i][k]) || Object.assign(stokAllData[i], baru) }) }
+      window._statBaca.ubah++; window._statBaca.dokumen += Math.max(1, snap.size)
+    }
+    _prodAt = Date.now()
+    idbSimpan('products', { list: stokAllData.map(polosTs), penuhAt: window._prodPenuhAt || 0, at: _prodAt })
+    return stokAllData
+  })().finally(() => { _prodJalan = null })
+  return _prodJalan
 }
+// Tandai perlu dicek ulang ke server (setelah menulis produk); data di perangkat tetap dipakai sebagai dasar
+const produkBasi = () => { _prodAt = 0 }
+window.muatUlangPenuh = async () => { _prodAt = 0; _notaCache = null; toast('Memuat ulang semua produk dari server…'); await produkSemua({ penuh: true }); toast('✅ Data produk diperbarui penuh'); document.querySelector('.nav-item.active')?.click() }
+// Nota: disimpan selama sesi; dibuang saat ada nota baru / dihapus
+let _notaCache = null
+async function notaSemua(paksa) {
+  if (!_notaCache || paksa) _notaCache = (async () => { const s = await getDocs(collection(db, 'nota')); window._statBaca.dokumen += s.size; return s })()
+  return _notaCache
+}
+const notaBasi = () => { _notaCache = null }
+window._produkTes = () => stokAllData   // untuk uji
 async function sinkronSupplierKeAnalitik(pasangan, supInfo) {   // pasangan: [[sku, supplier]], supInfo: {nama: {lama, wa} | null}
   const d = hiDb(); if (!d) return
   try {
@@ -661,7 +705,7 @@ async function loadSupplier() {
   const jml = {}; produk.forEach(p => { if (p.supplier) jml[p.supplier] = (jml[p.supplier] || 0) + 1 })
   const kq = {}; try { (await getDocs(collection(db, 'kualitas'))).docs.forEach(d => { const k = d.data(); if (+k.nilai > 0) { const x = kq[k.supplier] = kq[k.supplier] || { t: 0, n: 0 }; x.t += +k.nilai; x.n++ } }) } catch (e) {}
   let dariNota = []
-  try { dariNota = [...new Set((await getDocs(collection(db, 'nota'))).docs.map(d => String(d.data().supplier || '').trim().toUpperCase()).filter(Boolean))].filter(n => !list.some(s => s.nama === n)) } catch (e) {}
+  try { dariNota = [...new Set((await notaSemua()).docs.map(d => String(d.data().supplier || '').trim().toUpperCase()).filter(Boolean))].filter(n => !list.some(s => s.nama === n)) } catch (e) {}
   document.getElementById('sup-list').innerHTML = (list.length ? `<div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Asal</th><th>Lama kirim</th><th>Kualitas</th><th>No. WA</th><th>Barang</th><th>Catatan</th><th></th></tr></thead><tbody>${list.map(s => `<tr>
       <td><b>${esc(s.nama)}</b></td><td>${s.asal ? esc(s.asal) : '<span style="color:#999;font-size:12px">—</span>'}</td><td>${s.lama ? s.lama + ' hari' : '<span style="color:#b91c1c;font-weight:700">belum diisi</span>'}</td>
       <td style="white-space:nowrap">${kq[s.nama] ? `⭐ ${(kq[s.nama].t / kq[s.nama].n).toFixed(1)} <span style="font-size:11px;color:#666">(${kq[s.nama].n} barang)</span>` : '<span style="color:#999;font-size:12px">belum dinilai</span>'}</td>
@@ -687,7 +731,7 @@ window.simpanSupplier = async () => {
     if (lamaNama && lamaNama !== nama) {   // ganti nama → pindahkan barangnya
       await deleteDoc(doc(db, 'supplier', idSup(lamaNama))); supInfo[lamaNama] = null
       const produk = (await produkSemua()).filter(p => p.supplier === lamaNama)
-      for (let i = 0; i < produk.length; i += 400) { const b = writeBatch(db); produk.slice(i, i + 400).forEach(p => { b.update(doc(db, 'products', p.id), { supplier: nama }); p.supplier = nama; pas.push([p.sku || p.id, nama]) }); await b.commit() }
+      for (let i = 0; i < produk.length; i += 400) { const b = writeBatch(db); produk.slice(i, i + 400).forEach(p => { b.update(doc(db, 'products', p.id), { supplier: nama, updated_at: serverTimestamp() }); p.supplier = nama; pas.push([p.sku || p.id, nama]) }); await b.commit() }
     }
     await sinkronSupplierKeAnalitik(pas, supInfo); toast('✅ Supplier ' + nama + ' disimpan'); resetFormSupplier(); loadSupplier()
   } catch (e) { toast('Gagal: ' + e.message, 'error') }
@@ -696,7 +740,7 @@ window.hapusSupplier = async id => { const s = supplierList.find(x => x.id === i
   const produk = (await produkSemua()).filter(p => p.supplier === s.nama)
   if (!confirm(`Hapus supplier ${s.nama}?${produk.length ? `\n${produk.length} barang memakai supplier ini — supplier di barang-barang itu ikut dikosongkan.` : ''}`)) return
   try { await deleteDoc(doc(db, 'supplier', id)); const pas = []
-    for (let i = 0; i < produk.length; i += 400) { const b = writeBatch(db); produk.slice(i, i + 400).forEach(p => { b.update(doc(db, 'products', p.id), { supplier: '' }); p.supplier = ''; pas.push([p.sku || p.id, '']) }); await b.commit() }
+    for (let i = 0; i < produk.length; i += 400) { const b = writeBatch(db); produk.slice(i, i + 400).forEach(p => { b.update(doc(db, 'products', p.id), { supplier: '', updated_at: serverTimestamp() }); p.supplier = ''; pas.push([p.sku || p.id, '']) }); await b.commit() }
     await sinkronSupplierKeAnalitik(pas, { [s.nama]: null }); toast('Supplier dihapus'); loadSupplier() } catch (e) { toast('Gagal: ' + e.message, 'error') } }
 window.lihatBarangSupplier = n => { document.getElementById('stok-search').value = ''; document.getElementById('stok-kat').value = ''; document.getElementById('stok-kondisi').value = ''; window._filterSupplier = n; document.querySelector('.nav-item[data-page="stok"]').click() }
 // Usulan supplier per barang dari riwayat nota (kemiripan kata nama barang)
@@ -705,7 +749,7 @@ const mirip = (a, b) => { let s = 0; a.forEach(w => { if (b.has(w)) s++ }); retu
 window.usulSupplierDariNota = async () => {
   const box = document.getElementById('sup-usul'); box.innerHTML = 'Mencocokkan…'
   await muatSupplier()
-  const notas = (await getDocs(collection(db, 'nota'))).docs.map(d => d.data()).sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')))
+  const notas = (await notaSemua()).docs.map(d => d.data()).sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')))
   const item = []; notas.filter(n => (n.jenis || 'nota') === 'nota').forEach(n => (n.items || []).forEach(it => { if (it.nama_barang && n.supplier) item.push({ k: kata(it.nama_barang), nama: it.nama_barang, sup: String(n.supplier).trim().toUpperCase(), tgl: n.tanggal || '' }) }))
   if (!item.length) { box.innerHTML = '<p style="color:#999">Belum ada nota dengan nama supplier.</p>'; return }
   const idx = {}; item.forEach((it, i) => it.k.forEach(w => (idx[w] = idx[w] || []).push(i)))
@@ -725,7 +769,7 @@ window.simpanUsulanSupplier = async () => {
   try {
     const supBaru = [...new Set(pilih.map(x => x.sup))].filter(n => !supplierList.some(s => s.nama === n))
     for (const n of supBaru) await setDoc(doc(db, 'supplier', idSup(n)), { nama: n, lama: 0, wa: '', catatan: 'dibuat dari nota', updated_at: serverTimestamp() })
-    for (let i = 0; i < pilih.length; i += 400) { const b = writeBatch(db); pilih.slice(i, i + 400).forEach(x => { b.update(doc(db, 'products', x.id), { supplier: x.sup }); const p = stokAllData.find(q => q.id === x.id); if (p) p.supplier = x.sup }); await b.commit() }
+    for (let i = 0; i < pilih.length; i += 400) { const b = writeBatch(db); pilih.slice(i, i + 400).forEach(x => { b.update(doc(db, 'products', x.id), { supplier: x.sup, updated_at: serverTimestamp() }); const p = stokAllData.find(q => q.id === x.id); if (p) p.supplier = x.sup }); await b.commit() }
     await sinkronSupplierKeAnalitik(pilih.map(x => [x.sku, x.sup]), Object.fromEntries(supBaru.map(n => [n, { lama: 0, wa: '' }])))
     toast(`✅ Supplier diisi untuk ${pilih.length} barang${supBaru.length ? ` · ${supBaru.length} supplier baru — isi lama kirimnya` : ''}`); document.getElementById('sup-usul').innerHTML = ''; loadSupplier()
   } catch (e) { toast('Gagal: ' + e.message, 'error') }
@@ -738,7 +782,7 @@ window.setSupplierMassal = async () => {
   if (!ada && !confirm(`Supplier "${n}" belum terdaftar. Tambahkan sebagai supplier baru?`)) return
   try {
     if (!ada) { await setDoc(doc(db, 'supplier', idSup(n)), { nama: n, lama: 0, wa: '', catatan: '', updated_at: serverTimestamp() }); await muatSupplier(true) }
-    for (let i = 0; i < rows.length; i += 400) { const b = writeBatch(db); rows.slice(i, i + 400).forEach(p => { b.update(doc(db, 'products', p.id), { supplier: n }); p.supplier = n }); await b.commit() }
+    for (let i = 0; i < rows.length; i += 400) { const b = writeBatch(db); rows.slice(i, i + 400).forEach(p => { b.update(doc(db, 'products', p.id), { supplier: n, updated_at: serverTimestamp() }); p.supplier = n }); await b.commit() }
     await sinkronSupplierKeAnalitik(rows.map(p => [p.sku || p.id, n]), { [n]: { lama: +(ada?.lama) || 0, wa: ada?.wa || '' } })
     toast(`✅ ${rows.length} produk → ${n}`); searchStok()
   } catch (e) { toast('Gagal: ' + e.message, 'error') }
@@ -793,7 +837,7 @@ async function muatHargaPenjahit() {
 }
 
 async function hitungBandingHarga() {
-  const [produk, cocokSnap, notaSnap, kualSnap] = await Promise.all([produkSemua(), getDocs(collection(db, 'cocok_nota')), getDocs(collection(db, 'nota')), getDocs(collection(db, 'kualitas')).catch(() => ({ docs: [] }))])
+  const [produk, cocokSnap, notaSnap, kualSnap] = await Promise.all([produkSemua(), getDocs(collection(db, 'cocok_nota')), notaSemua(), getDocs(collection(db, 'kualitas')).catch(() => ({ docs: [] }))])
   const kual = {}; kualSnap.docs.forEach(d => { const k = d.data(); if (k.sku && k.supplier) kual[String(k.sku).toUpperCase() + '|' + k.supplier] = k })
   const cocok = {}; cocokSnap.docs.forEach(d => { cocok[d.id] = d.data() })
   const idxKata = {}; produk.forEach((p, i) => kata(namaProduk(p)).forEach(w => (idxKata[w] = idxKata[w] || []).push(i)))
@@ -938,7 +982,7 @@ async function cekNotaDobel() {
   const kartu = box.closest('.card'); if (!isOwnerSM()) { if (kartu) kartu.style.display = 'none'; return }
   if (kartu) kartu.style.display = ''
   box.innerHTML = '<span style="color:#666;font-size:13px">Memeriksa nota…</span>'
-  const snap = await getDocs(collection(db, 'nota')), grup = {}
+  const snap = await notaSemua(), grup = {}
   snap.docs.forEach(d => { const n = d.data()
     const isi = (n.items || []).map(i => [String(i.nama_barang || '').trim().toUpperCase(), +i.qty || 0, +i.harga_satuan || 0]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
     const k = JSON.stringify([String(n.supplier || '').trim().toUpperCase(), String(n.tanggal || ''), String(n.no_invoice || '').trim().toUpperCase(), n.jenis || 'nota', isi])
@@ -968,9 +1012,9 @@ window.hapusNotaDobel = async () => {
     for (let i = 0; i < dobel.length; i += 200) { const b = writeBatch(db)
       dobel.slice(i, i + 200).forEach(x => { b.set(doc(db, 'nota_dihapus', x.id), { ...x.data, alasan_hapus: 'nota dobel (isi sama persis)', dihapus_oleh: oleh, dihapus_at: serverTimestamp() }); b.delete(doc(db, 'nota', x.id)) })
       await b.commit(); if (box) box.innerHTML = `<span style="font-size:13px">Menghapus… ${Math.min(i + 200, dobel.length)}/${dobel.length}</span>` }
-    toast(`✅ ${dobel.length} nota dobel dihapus`); window._notaDobel = []
+    notaBasi(); toast(`✅ ${dobel.length} nota dobel dihapus`); window._notaDobel = []
     await hitungBandingHarga(); renderAntre(); renderBanding(); cekNotaDobel()
-  } catch (e) { toast('Gagal: ' + e.message, 'error'); cekNotaDobel() }
+  } catch (e) { notaBasi(); toast('Gagal: ' + e.message, 'error'); cekNotaDobel() }
 }
 // Riwayat harga per supplier: harga terakhir dibanding harga sebelumnya yang BERBEDA (naik/turun/sama sejak), daftar lengkap bisa dibuka
 function trenHarga(e, K, n) {
@@ -1015,9 +1059,8 @@ async function loadStok() {
   document.getElementById('stok-table-wrap').style.display = 'none';
   document.getElementById('stok-empty').style.display      = 'none';
 
-  if (stokAllData.length === 0) {
-    const snap   = await getDocs(collection(db, 'products'));
-    stokAllData  = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+  {
+    await produkSemua();
     stokAllData.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 
     // Isi dropdown kategori
@@ -1521,7 +1564,7 @@ window.terimaPO = async i => {
   if (!items.some(x => x.terima > 0)) return toast('Isi jumlah barang yang datang', 'error')
   const btn = v('po-btn-' + i); btn.disabled = true; btn.textContent = 'Menyimpan…'
   try {
-    const nota = await addDoc(collection(db, 'nota'), { supplier: po.supplier, tanggal, no_invoice: v('po-inv-' + i).value.trim(), jenis: 'nota', po_id: po.id,
+    notaBasi(); const nota = await addDoc(collection(db, 'nota'), { supplier: po.supplier, tanggal, no_invoice: v('po-inv-' + i).value.trim(), jenis: 'nota', po_id: po.id,
       items: items.filter(x => x.terima > 0).map(x => ({ nama_barang: x.nama_sup || x.nama, sku: x.sku, qty: x.terima, harga_satuan: x.hargaN, catatan: '' })), created_at: serverTimestamp() })
     const produk = await produkSemua(), modalPas = []; let nStok = 0
     for (const x of items.filter(x => x.terima > 0)) {
@@ -1774,7 +1817,7 @@ window.kirimPesananOutlet = async id => {
     if (kurangi) { const bySku = {}; (await produkSemua()).forEach(x => bySku[String(x.sku || x.id).toUpperCase()] = x)
       for (const it of items) { const hq = bySku[String(it.sku).toUpperCase()]; if (!hq || !it.kirim) continue
         const g = +hq.stock_qty_gudang || 0, t = +hq.stock_qty_toko || 0, dariG = Math.min(g, it.kirim), dariT = Math.min(t, it.kirim - dariG)
-        await updateDoc(doc(db, 'products', hq.id), { stock_qty_gudang: g - dariG, stock_qty_toko: t - dariT }); hq.stock_qty_gudang = g - dariG; hq.stock_qty_toko = t - dariT } }
+        await updateDoc(doc(db, 'products', hq.id), { stock_qty_gudang: g - dariG, stock_qty_toko: t - dariT, updated_at: serverTimestamp() }); hq.stock_qty_gudang = g - dariG; hq.stock_qty_toko = t - dariT } }
     toast('✅ Pesanan dikirim — outlet tinggal konfirmasi diterima'); await muatPesananOutlet(true); renderPesananOutlet(); if (_bl) hitungBelanja()
   } catch (e) { toast('Gagal: ' + e.message, 'error') }
 }
@@ -2092,7 +2135,7 @@ const diLokasi = (p, lok) => (p.lokasi || []).includes(lok) || stokLok(p, lok) !
 async function loadOpname() {
   const d = drafOp(); document.getElementById('op-lokasi').value = d.lokasi; document.getElementById('op-area').value = d.area || ''; document.getElementById('op-cat').value = d.catatan || ''
   document.getElementById('op-lama-lok').value = d.lokasi
-  stokAllData = []; const prod = await produkSemua()   // selalu stok terbaru untuk hitung & persetujuan
+  const prod = await produkSemua({ paksa: true })   // selalu cek perubahan terbaru ke server untuk hitung & persetujuan
   const sel = document.getElementById('op-kat'); if (sel.options.length <= 1) [...new Set(prod.map(p => p.category).filter(Boolean))].sort().forEach(k => sel.add(new Option(k, k)))
   await muatSesiOp(); renderDrafOp(); renderLamaOp()
 }
