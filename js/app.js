@@ -1261,7 +1261,8 @@ function rowBelanja(r) {
     + (r.F > 0 && _bl.final ? '<span class="bl-tag" style="background:#e0e7ff;color:#3730a3">Final Order</span>' : '')
     + (r.O > 0 ? `<span class="bl-tag" style="background:#ffedd5;color:#9a3412">📥 pesanan outlet ${r.O}</span>` : '')
     + (r.C > 0 ? `<span class="bl-tag" style="background:#ede9fe;color:#5b21b6" title="${esc(r.Cr.map(x => x.kata + ': ' + x.q + '/bln').join(' · '))}">🧵 bahan custom +${r.C}/bln</span>` : '')
-    + (r.untung <= 0 && r.beli > 0 && r.jual > 0 ? '<span class="bl-tag" style="background:#fee2e2;color:#991b1b">tidak untung</span>' : '')
+    + (r.beli > 0 && r.jual > 0 && r.beli >= r.jual * 2 ? '<span class="bl-tag" style="background:#fef3c7;color:#92400e" title="Harga beli ≥ 2× harga jual — kemungkinan harga di nota per lusin/kodi/pak, bukan per pcs">⚠️ cek satuan harga beli</span>'
+      : r.untung <= 0 && r.beli > 0 && r.jual > 0 ? '<span class="bl-tag" style="background:#fee2e2;color:#991b1b">tidak untung</span>' : '')
   const opsi = r.opsi.length ? r.opsi.map(o => `<option value="${esc(o.n)}"${o.n === r.s?.n ? ' selected' : ''}>${o.n === r.p.supplier ? '⭐ ' : ''}${esc(o.n)} · ${o.harga ? rpS(o.harga) : 'harga ?'}${o.lama ? ' · ' + o.lama + ' hr' : ''}${o.kual ? ' · ' + '★'.repeat(o.kual) : ''}${o.jenis === 'penawaran' ? ' · penawaran' : o.jenis === 'catatan' ? ' · catatan' : ''}</option>`).join('')
     : '<option value="">— belum ada supplier & harga —</option>'
   const q = r.status === 'masuk' || r.status === 'sebagian' ? r.ambil : r.qty
@@ -1274,6 +1275,7 @@ function rowBelanja(r) {
         <div><span>Laku/bln</span><b>${r.L}${r.an?.arah === 'naik' ? ` <em class="naik">↑${r.an.pct}%</em>` : r.an?.arah === 'turun' ? ` <em class="turun">↓${Math.abs(r.an.pct)}%</em>` : ''}</b><i>${r.an ? `rata 3/6/12: ${r.an.r3} / ${r.an.r6} / ${r.an.r12}` : 'dari Analitik'}</i></div>
         ${r.an ? `<div><span>Terjual 3/6/12 bln</span><b>${num(r.an.t3)} / ${num(r.an.t6)} / ${num(r.an.t12)}</b><i>pcs${isOwnerSM() && r.jual ? ` · omzet 12 bln ${rpS(r.an.t12 * r.jual)}` : ''}</i></div>` : ''}
         <div><span>Harga jual</span><b>${r.jual ? rpS(r.jual) : '—'}</b><i>${r.untung > 0 ? 'untung ' + rpS(r.untung) + '/pcs' : r.beli > 0 && r.jual > 0 ? 'tidak untung' : ''}</i></div>
+        <div><span>Margin</span>${r.beli > 0 && r.jual > 0 && r.beli >= r.jual * 2 ? `<b style="color:#92400e">cek satuan</b><i>beli ${rpS(r.beli)} vs jual ${rpS(r.jual)}/pcs</i>` : r.beli > 0 && r.jual > 0 ? (m => `<b style="color:${m >= 30 ? '#166534' : m >= 15 ? '#92400e' : '#b91c1c'}">${m.toFixed(1)}%</b><i>beli ${rpS(r.beli)}</i>`)((r.jual - r.beli) / r.jual * 100) : `<b style="color:#94a3b8">—</b><i>${r.jual ? 'harga beli belum ada' : 'harga jual belum ada'}</i>`}</div>
       </div></div>
     <div style="text-align:right;white-space:nowrap"><b>${rpS(q * r.beli)}</b></div>
     <div class="bl-atur"><select onchange="blSup('${K}', this.value)" ${r.opsi.length ? '' : 'disabled'}>${opsi}</select>
@@ -1303,6 +1305,8 @@ function rincianKategoriBl(ambil) {
   return `<details class="card" open style="padding:12px 14px;margin-bottom:14px"><summary style="cursor:pointer;font-weight:700;font-size:14px">📊 Rincian per kategori — belanja ${rpS(T.beli)} · potensi untung ${rpS(T.jual - T.beli)} · margin ${mg(T).toFixed(1)}%</summary>
     <div class="table-wrap" style="margin-top:8px"><table style="font-size:12.5px"><thead><tr><th>Kategori</th><th class="number">Barang</th><th class="number">Qty</th><th class="number">Total belanja</th><th class="number">Nilai jual</th><th class="number">Potensi untung</th><th class="number">Margin</th></tr></thead>
     <tbody>${L.map(x => baris(x)).join('')}${L.length > 1 ? baris(T, true) : ''}</tbody></table></div>
+    ${(() => { const cs = ambil.filter(r => r.beli > 0 && r.jual > 0 && r.beli >= r.jual * 2).length, tu = ambil.filter(r => r.beli > 0 && r.jual > 0 && r.beli < r.jual * 2 && r.untung <= 0).length, tj = ambil.filter(r => !(r.jual > 0)).length, tp = ambil.filter(r => r.beli > 0 && r.jual > 0 && r.untung > 0 && (r.jual - r.beli) / r.jual < 0.15).length
+      return cs + tu + tj + tp ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font-size:12px">${cs ? `<span class="bl-tag" style="background:#fef3c7;color:#92400e">⚠️ ${cs} barang cek satuan harga beli</span>` : ''}${tu ? `<span class="bl-tag" style="background:#fee2e2;color:#991b1b">${tu} barang tidak untung</span>` : ''}${tp ? `<span class="bl-tag" style="background:#fff7ed;color:#9a3412">${tp} barang margin &lt; 15%</span>` : ''}${tj ? `<span class="bl-tag" style="background:#f1f5f9;color:#334155">${tj} barang tanpa harga jual</span>` : ''}</div>` : '' })()}
     <p style="font-size:11px;color:#666;margin-top:6px">Potensi untung = qty dibeli × (harga jual − harga beli), bila semua terjual. Margin = untung ÷ nilai jual. Ketuk kategori untuk menampilkan barangnya saja (kembali: pilih "Semua kategori").</p></details>`
 }
 function renderBelanja(B, sisa) {
