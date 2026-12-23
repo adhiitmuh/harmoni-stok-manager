@@ -1289,6 +1289,22 @@ function urutBl(a, b) {
   if (u === 'omzet') return q(b) * (b.jual || 0) - q(a) * (a.jual || 0) || (a.rank || 9e9) - (b.rank || 9e9)
   return (a.rank || 9e9) - (b.rank || 9e9)
 }
+// Rincian belanja per kategori: total belanja, nilai jual & potensi untung bila semua terjual, margin (untung ÷ nilai jual)
+function rincianKategoriBl(ambil) {
+  if (!ambil.length) return ''
+  const k = {}; ambil.forEach(r => { const n = r.p.category || 'Tanpa kategori', x = k[n] = k[n] || { n, brg: 0, qty: 0, beli: 0, jual: 0, tanpaJual: 0 }
+    x.brg++; x.qty += r.ambil; x.beli += r.ambil * r.beli; if (r.jual > 0) x.jual += r.ambil * r.jual; else { x.tanpaJual++; x.jual += r.ambil * r.beli } })
+  const L = Object.values(k).sort((a, b) => b.beli - a.beli), T = L.reduce((t, x) => ({ brg: t.brg + x.brg, qty: t.qty + x.qty, beli: t.beli + x.beli, jual: t.jual + x.jual, tanpaJual: t.tanpaJual + x.tanpaJual }), { brg: 0, qty: 0, beli: 0, jual: 0, tanpaJual: 0 })
+  const mg = x => x.jual > 0 ? (x.jual - x.beli) / x.jual * 100 : 0, warna = m => m >= 30 ? '#166534' : m >= 15 ? '#854d0e' : '#b91c1c'
+  const baris = (x, tot) => `<tr${tot ? ' style="font-weight:800;background:#f0fdf4"' : ` style="cursor:pointer" onclick="window._blKat='${jsStr(x.n)}';hitungBelanja()" title="Tampilkan kategori ini saja"`}>
+    <td>${tot ? 'TOTAL' : esc(String(x.n).replace('PERLENGKAPAN ', ''))}${x.tanpaJual ? ` <span style="font-size:10px;color:#b91c1c;font-weight:600" title="Barang tanpa harga jual dihitung impas (untung 0)">· ${x.tanpaJual} tanpa harga jual</span>` : ''}</td>
+    <td class="number">${num(x.brg)}</td><td class="number">${num(x.qty)}</td><td class="number">${rpS(x.beli)}</td><td class="number">${rpS(x.jual)}</td>
+    <td class="number" style="color:${x.jual - x.beli >= 0 ? '#166534' : '#b91c1c'}">${rpS(x.jual - x.beli)}</td><td class="number" style="color:${warna(mg(x))}">${mg(x).toFixed(1)}%</td></tr>`
+  return `<details class="card" open style="padding:12px 14px;margin-bottom:14px"><summary style="cursor:pointer;font-weight:700;font-size:14px">📊 Rincian per kategori — belanja ${rpS(T.beli)} · potensi untung ${rpS(T.jual - T.beli)} · margin ${mg(T).toFixed(1)}%</summary>
+    <div class="table-wrap" style="margin-top:8px"><table style="font-size:12.5px"><thead><tr><th>Kategori</th><th class="number">Barang</th><th class="number">Qty</th><th class="number">Total belanja</th><th class="number">Nilai jual</th><th class="number">Potensi untung</th><th class="number">Margin</th></tr></thead>
+    <tbody>${L.map(x => baris(x)).join('')}${L.length > 1 ? baris(T, true) : ''}</tbody></table></div>
+    <p style="font-size:11px;color:#666;margin-top:6px">Potensi untung = qty dibeli × (harga jual − harga beli), bila semua terjual. Margin = untung ÷ nilai jual. Ketuk kategori untuk menampilkan barangnya saja (kembali: pilih "Semua kategori").</p></details>`
+}
 function renderBelanja(B, sisa) {
   const rows = _bl.rows, ambil = rows.filter(r => r.status === 'masuk' || r.status === 'sebagian')
   const luar = rows.filter(r => r.status === 'luar'), tanpa = rows.filter(r => r.status === 'tanpa_harga'), keluar = rows.filter(r => r.status === 'keluar')
@@ -1304,6 +1320,7 @@ function renderBelanja(B, sisa) {
     ${kartu('💵', 'Sisa budget', B > 0 ? rpS(sisa) : '—', B > 0 ? 'dari ' + rpS(B) : 'budget belum diisi (tanpa batas)', '#eff6ff', '#1e40af')}
     ${kartu('📈', 'Perkiraan untung', rpS(untungBln), `dari barang ini, ${_bl.bulan < 1 ? '2 minggu' : _bl.bulan + ' bulan'} ke depan`, '#fefce8', '#854d0e')}
     ${kartu('⏳', 'Belum kebeli', rpS(kurang), `${num(luar.length)} barang tidak masuk budget`, '#fef2f2', '#991b1b')}</div>
+    ${rincianKategoriBl(ambil)}
     ${(_musim || []).map(m => ({ m, st: statusMusim(m) })).filter(x => x.st.aktif).map(x => `<p style="font-size:12.5px;background:#fffbeb;border:1px solid #fcd34d;color:#92400e;border-radius:10px;padding:8px 12px;margin:-4px 0 12px">📅 <b>${esc(x.m.nama)}</b> — ${x.st.label}. Laku ${rows.filter(r => r.mu?.nama === x.m.nama).length} barang terkait dihitung ×${x.m.faktor}.</p>`).join('')}
     ${!lakuPerSku || !Object.keys(lakuPerSku).length ? `<p style="font-size:12px;color:#b91c1c;margin:-6px 0 12px">${esc(lakuInfo || 'Data penjualan belum ada.')}</p>` : ''}`
   const grupHTML = (x, i) => { const sup = supplierList.find(s => s.nama === x.n)
