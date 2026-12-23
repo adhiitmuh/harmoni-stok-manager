@@ -861,6 +861,13 @@ async function cekNotaDobel() {
   const perSup = {}; dobel.forEach(x => { const s = String(x.data.supplier || '-').toUpperCase(); perSup[s] = (perSup[s] || 0) + 1 })
   box.innerHTML = `<p style="font-size:13px;margin-bottom:8px">Ada <b style="color:#b91c1c">${num(dobel.length)} nota dobel</b> dari ${num(snap.size)} nota — isinya sama persis (supplier, tanggal, no. invoice & barang) dengan nota lain, kemungkinan terimpor dua kali.</p>
     <div style="font-size:12px;color:#475569;margin-bottom:10px">${Object.entries(perSup).sort((a, b) => b[1] - a[1]).map(([s, n]) => `${esc(s)}: ${n}`).join(' · ')}</div>
+    <details style="margin-bottom:10px"><summary style="cursor:pointer;font-size:13px;font-weight:700;color:#034543">🔍 Periksa daftar nota dobel (${num(kelompok.length)} pasang)</summary>
+      <div style="overflow-x:auto;margin-top:8px;max-height:60vh;overflow-y:auto"><table style="font-size:12px"><thead><tr><th>Supplier</th><th>Tanggal</th><th>No. nota</th><th>Barang</th><th class="number">Qty</th><th class="number">Harga</th><th>Diinput</th><th>Status</th></tr></thead><tbody>
+      ${kelompok.slice(0, 400).map(g => g.map((x, j) => { const n = x.data, it = n.items || []
+        return `<tr style="${j ? 'background:#fef2f2;color:#991b1b' : 'background:#f0fdf4'}${j === 0 ? ';border-top:2px solid #cbd5e1' : ''}"><td>${esc(n.supplier || '-')}</td><td>${esc(n.tanggal || '-')}</td><td>${esc(n.no_invoice || '-')}</td>
+          <td>${it.map(i => esc(i.nama_barang || '')).join('<br>')}</td><td class="number">${it.map(i => num(+i.qty || 0)).join('<br>')}</td><td class="number">${it.map(i => rpS(i.harga_satuan)).join('<br>')}</td>
+          <td style="white-space:nowrap">${esc(x.at.slice(0, 16).replace('T', ' '))}</td><td style="font-weight:700">${j ? '🗑️ dihapus' : '✓ disimpan'}</td></tr>` }).join('')).join('')}
+      </tbody></table>${kelompok.length > 400 ? `<div style="font-size:11px;color:#666">… ${kelompok.length - 400} pasang lagi</div>` : ''}</div></details>
     <button class="btn btn-sm" style="background:#b91c1c;color:#fff" onclick="hapusNotaDobel()">🧹 Hapus ${num(dobel.length)} nota dobel</button>
     <div style="font-size:11px;color:#666;margin-top:6px">Nota yang paling awal diinput tetap disimpan. Salinan yang dihapus disimpan di arsip, jadi bisa dipulihkan bila perlu.</div>`
 }
