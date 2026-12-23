@@ -38,3 +38,7 @@ Opname (hitung, scan +1, setujui/tolak, lama belum dihitung). Kalender musim (pe
 ## Uji UI (Playwright)
 - File app dimuat lewat origin palsu `http://sm.test/` (route ke file lokal) — ES module tidak jalan dari `file://`. Stub: modul `firebase-firestore.js`/`firebase-app.js` (modular, data `window.__SM`) + `firebase-app-compat.js` (portal auth & `settings/*`, data `window.__HI`). Sapu semua halaman: kontras < 3 dan elemen melebihi lebar layar (390 px & 1280 px).
 - Naikkan `?v=` di link `js/app.js` dan `css/style.css` setiap mengubah file itu.
+
+## Harga penjahit seragam (Sistem Penjahit → Banding Harga & Belanja)
+- Sumber: project harmoni-indonesia `harga_penjahit/harmoni_indonesia` {h:{produk:{ukuran:modal}}, updatedAt} (diterbitkan Sistem Penjahit). Masuk ke `_bh.harga[SKU]['SISTEM PENJAHIT (HI)']` jenis `penjahit` → tampil di Banding Harga, opsi supplier Belanja, `modal_produk.h`.
+- Pencocokan per NAMA DASAR Olsera (`products.name`; varian = ukuran → 'No. 24' / 'S'): jawaban di `settings/cocok_penjahit` {m:{NAMA:{produk|'', status:'cocok'|'bukan'}}}. Tebakan (`tebakPj`): semua kata produk penjahit ada di nama Olsera, kata pembeda (`PEMBEDA_PJ`: Laricci, Katrina, Pembina, Pendek, Putih, …) harus sama, minimal satu ukuran cocok, tidak seri. Tebakan dipakai sementara (tanda "tebakan — cek") sampai disetujui. Kartu "🧵 Harga dari Sistem Penjahit" di Banding Harga hanya menawarkan seragam sekolah (SD/SMP/SMA/Pramuka).
