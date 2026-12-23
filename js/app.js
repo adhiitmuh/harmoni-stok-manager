@@ -1109,6 +1109,7 @@ window.keBelanja = keBelanja
 async function loadBelanja() {
   const b = lsGet('bl_budget', ''); if (b && !document.getElementById('bl-budget').value) document.getElementById('bl-budget').value = (+b).toLocaleString('id-ID')
   const o = lsGet('bl_opsi', null); if (o && !_bl) { document.getElementById('bl-bulan').value = o.bulan || '1'; document.getElementById('bl-mode').value = o.mode || 'rek'; document.getElementById('bl-final').checked = o.final !== false; document.getElementById('bl-rata').value = o.rata || '3'; document.getElementById('bl-tren').checked = o.tren !== false; window._blKat = o.kat || '' }
+  const hp = window._hashParam || {}; if (hp.final === '1') { document.getElementById('bl-final').checked = true; document.getElementById('bl-hanyafinal').checked = true } if (hp.kat) window._blKat = hp.kat; window._hashParam = {}
   await Promise.all([loadPO(), muatMusim(), muatCustom(), muatPesananOutlet()]); await hitungBelanja(); renderMusim(); renderCustomBahan(); renderPesananOutlet(); isiKategoriKalender(); isiTemplateAcara(); muatHut().then(renderHut)
 }
 window.formatBudget = el => { const v = el.value.replace(/\D/g, ''); el.value = v ? (+v).toLocaleString('id-ID') : ''; lsSet('bl_budget', v)
@@ -1127,7 +1128,7 @@ async function muatFinalOrder() { const d = hiDb(); if (!d) return {}; try { ret
 
 window.hitungBelanja = async () => {
   const box = document.getElementById('bl-hasil'); box.innerHTML = '<div class="loading"><div class="spinner"></div><span>Menghitung kebutuhan, harga & supplier…</span></div>'
-  const bulan = +document.getElementById('bl-bulan').value || 1, mode = document.getElementById('bl-mode').value, pakaiFinal = document.getElementById('bl-final').checked
+  const bulan = +document.getElementById('bl-bulan').value || 1, mode = document.getElementById('bl-mode').value, hanyaFinal = document.getElementById('bl-hanyafinal')?.checked, pakaiFinal = document.getElementById('bl-final').checked || hanyaFinal
   const rata = +document.getElementById('bl-rata').value || 3, tren = document.getElementById('bl-tren').checked, selKat = document.getElementById('bl-kat')
   const kat = window._blKat != null ? window._blKat : selKat.value; window._blKat = null
   lsSet('bl_opsi', { bulan: String(bulan), mode, final: pakaiFinal, rata: String(rata), tren, kat })
@@ -1147,6 +1148,7 @@ window.hitungBelanja = async () => {
       const K = String(p.sku || p.id).toUpperCase(), F = foU[K] || 0, an = analisaLaku(K, rata), C = bahanCu[K]?.laku || 0
       const L = +((an ? (tren ? an.pakai : an.rata) : lakuSku(p)) + C).toFixed(1)   // + bahan yang terpakai untuk barang custom
       const O = mintaOutlet[K] || 0   // pesanan outlet yang belum dikirim HQ
+      if (hanyaFinal && !(F > 0)) return   // hanya barang yang diisi di kolom 🛒 Pesan (Analitik)
       if (!(L > 0) && !(F > 0) && !(O > 0) && !faktorMusim(p)) return
       const opsi = Object.entries(_bh.harga[K] || {}).map(([n, e]) => ({ n, harga: +e.harga || 0, nama: e.nama || '', jenis: e.jenis || 'nota', lama: lamaSup(n), kual: +(_bh.kual[K + '|' + n]?.nilai) || 0 }))
       if (p.supplier && !opsi.some(o => o.n === p.supplier)) opsi.push({ n: p.supplier, harga: modalP(p), nama: '', jenis: 'modal', lama: lamaSup(p.supplier), kual: +(_bh.kual[K + '|' + p.supplier]?.nilai) || 0 })
@@ -2069,7 +2071,9 @@ function renderRingkasOp() {
 }
 
 // Tautan langsung ke halaman, mis. …/harmoni-stok-manager/#belanja (dari Analitik)
-document.addEventListener('harmoni-login', () => { const h = location.hash.slice(1); if (h) document.querySelector(`.nav-item[data-page="${CSS.escape(h)}"]`)?.click() }, { once: true })
+// Link dari aplikasi lain: #halaman&kunci=nilai (mis. #belanja&kat=TOPI&final=1 dari Ringkasan Pesanan Analitik)
+window._hashParam = Object.fromEntries(location.hash.slice(1).split('&').slice(1).map(x => x.split('=').map(decodeURIComponent)).filter(x => x[0]))
+document.addEventListener('harmoni-login', () => { const h = location.hash.slice(1).split('&')[0]; if (h) document.querySelector(`.nav-item[data-page="${CSS.escape(h)}"]`)?.click() }, { once: true })
 
 // ── RIWAYAT HARGA MODAL ────────────────────────────────────────────────────
 // riwayat_modal = { sku, nama, lokasi, lama, baru, sumber, status:'terdeteksi'|'diisi'|'dipakai'|'diabaikan'|'diubah', oleh, tgl, at }

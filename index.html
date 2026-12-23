@@ -486,6 +486,7 @@
         <div class="form-group" style="margin:0"><label>Urutkan barang</label><select id="bl-urut" onchange="aturBudget()"><option value="prio">Prioritas belanja</option><option value="qty">Paling laku (qty 12 bln)</option><option value="omzet">Omzet terbesar (12 bln)</option></select></div>
         <label style="font-size:12px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="bl-tren" checked onchange="hitungBelanja()"> ikuti tren (naik → pakai 3 bln terakhir, turun → dikurangi)</label>
         <label style="font-size:12px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="bl-final" checked onchange="hitungBelanja()"> pakai Final Order dari Analitik bila ada</label>
+        <label style="font-size:12px;display:flex;gap:6px;align-items:center"><input type="checkbox" id="bl-hanyafinal" onchange="hitungBelanja()"> hanya barang yang diisi di 🛒 Pesan (Analitik)</label>
       </div>
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn btn-primary" onclick="hitungBelanja()">🧮 Hitung daftar belanja</button><button class="btn btn-secondary" onclick="resetBelanja()">↺ Kembalikan usulan awal</button></div>
       <p style="font-size:12px;color:#666;margin-top:8px">Butuh = laku/bln × lama stok + laku selama menunggu kiriman − stok sekarang. Urutan: barang <b>kosong & laku</b> dulu, lalu untung per Rupiah modal paling besar. Qty & supplier bisa diubah per barang.</p>
