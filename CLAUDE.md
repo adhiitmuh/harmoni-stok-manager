@@ -51,5 +51,6 @@ Opname (hitung, scan +1, setujui/tolak, lama belum dihitung). Kalender musim (pe
 
 ## Supplier "PENJAHIT SERAGAM SEKOLAH" (dari Sistem Penjahit Seragam Sekolah)
 - `SUP_PENJAHIT = 'PENJAHIT SERAGAM SEKOLAH'` (dulu 'SISTEM PENJAHIT (HI)' = `SUP_PJ_LAMA`). Halaman Supplier menawarkan mendaftarkannya (isi lama jahit → dipakai Analitik); "NAN"/kosong dari nota disembunyikan.
+- Lama kirim penjahit = `harga_penjahit.lamaJahit.hari` (otomatis dari order → setoran di Sistem Penjahit), diterapkan di `muatSupplier` (menimpa isian manual; `lamaOtomatis`).
 - Barang yang disetujui di kartu 🧵: `pasangSupplierPj(false)` memberi supplier utama penjahit bila belum punya supplier; tombol "⭐ Jadikan supplier utama" (`supplierUtamaPj`) menimpa supplier lain dengan konfirmasi.
 - Modal (`settings/modal_produk.m`) untuk barang yang disetujui = harga penjahit (bukan beli Olsera); `bangunModalAnalitik(true)` dipanggil setelah persetujuan.

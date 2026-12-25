@@ -639,6 +639,9 @@ const jsStr = t => String(t ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'").r
 async function muatSupplier(paksa) {
   if (supplierList && !paksa) return supplierList
   supplierList = (await getDocs(collection(db, 'supplier'))).docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => String(a.nama).localeCompare(String(b.nama)))
+  // Lama kirim Penjahit Seragam Sekolah = lama jahit nyata dari Sistem Penjahit (order → setoran), bukan isian manual
+  const sp = supplierList.find(x => x.nama === SUP_PENJAHIT)
+  if (sp) { if (!_pj) await muatHargaPenjahit(); const lj = _pj?.lama; if (lj?.hari > 0) { sp.lamaManual = sp.lama; sp.lama = lj.hari; sp.lamaOtomatis = lj } }
   const dl = document.getElementById('dl-sup'); if (dl) dl.innerHTML = supplierList.map(s => `<option value="${esc(s.nama)}">`).join('')
   return supplierList
 }
@@ -711,15 +714,16 @@ async function loadSupplier() {
   // Penjahit seragam sekolah (harga dari Sistem Penjahit) selalu ditawarkan untuk didaftarkan — lama kirim dipakai Analitik
   if (!list.some(s => s.nama === SUP_PENJAHIT)) dariNota.unshift(SUP_PENJAHIT)
   document.getElementById('sup-list').innerHTML = (list.length ? `<div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Asal</th><th>Lama kirim</th><th>Kualitas</th><th>No. WA</th><th>Barang</th><th>Catatan</th><th></th></tr></thead><tbody>${list.map(s => `<tr>
-      <td><b>${esc(s.nama)}</b></td><td>${s.asal ? esc(s.asal) : '<span style="color:#999;font-size:12px">—</span>'}</td><td>${s.lama ? s.lama + ' hari' : '<span style="color:#b91c1c;font-weight:700">belum diisi</span>'}</td>
+      <td><b>${esc(s.nama)}</b></td><td>${s.asal ? esc(s.asal) : '<span style="color:#999;font-size:12px">—</span>'}</td><td>${s.lamaOtomatis ? `<b>${s.lama} hari</b><div style="font-size:11px;color:#0f766e">otomatis dari Sistem Penjahit (order → setor, ${num(s.lamaOtomatis.pcs)} pcs)</div>` : s.lama ? s.lama + ' hari' : '<span style="color:#b91c1c;font-weight:700">belum diisi</span>'}</td>
       <td style="white-space:nowrap">${kq[s.nama] ? `⭐ ${(kq[s.nama].t / kq[s.nama].n).toFixed(1)} <span style="font-size:11px;color:#666">(${kq[s.nama].n} barang)</span>` : '<span style="color:#999;font-size:12px">belum dinilai</span>'}</td>
       <td>${s.wa ? `<a href="https://api.whatsapp.com/send?phone=${String(s.wa).replace(/\D/g, '').replace(/^0/, '62')}" target="_blank">${esc(s.wa)}</a>` : '—'}</td>
       <td>${num(jml[s.nama] || 0)} <a href="#" onclick="lihatBarangSupplier('${jsStr(s.nama)}');return false" style="font-size:12px">lihat</a></td><td style="font-size:12px;color:#666">${esc(s.catatan || '')}</td>
       <td style="white-space:nowrap"><button class="btn btn-secondary btn-sm" onclick="ubahSupplier('${jsStr(s.id)}')">Ubah</button> <button class="btn btn-sm" style="background:#fee2e2;color:#b91c1c" onclick="hapusSupplier('${jsStr(s.id)}')">Hapus</button></td></tr>`).join('')}</tbody></table></div>` : '<p style="color:#999">Belum ada supplier.</p>')
-    + (dariNota.length ? `<div style="margin-top:12px;font-size:12px;color:#92400e;background:#fffbeb;border-radius:8px;padding:8px 10px">Ada di nota tapi belum terdaftar: ${dariNota.map(n => `<a href="#" onclick="isiFormSupplier('${jsStr(n)}');return false"><b>${n === SUP_PENJAHIT ? '🧵 ' : ''}${esc(n)}</b></a>${n === SUP_PENJAHIT ? ' (harga dari Sistem Penjahit — isi lama jahit)' : ''}`).join(', ')} — ketuk untuk menambahkan.</div>` : '')
+    + (dariNota.length ? `<div style="margin-top:12px;font-size:12px;color:#92400e;background:#fffbeb;border-radius:8px;padding:8px 10px">Ada di nota tapi belum terdaftar: ${dariNota.map(n => `<a href="#" onclick="isiFormSupplier('${jsStr(n)}');return false"><b>${n === SUP_PENJAHIT ? '🧵 ' : ''}${esc(n)}</b></a>${n === SUP_PENJAHIT ? ' (harga & lama jahit otomatis dari Sistem Penjahit)' : ''}`).join(', ')} — ketuk untuk menambahkan.</div>` : '')
 }
 window.isiFormSupplier = n => { resetFormSupplier(); document.getElementById('sup-nama').value = n
-  if (n === SUP_PENJAHIT) { document.getElementById('sup-cat').value = 'Harga dari Sistem Penjahit (toko Harmoni Indonesia). Lama kirim = lama penjahit menyelesaikan jahitan.'; document.getElementById('sup-asal').value = 'Penjahit sendiri' }
+  if (n === SUP_PENJAHIT) { document.getElementById('sup-cat').value = 'Harga & lama jahit dari Sistem Penjahit Seragam Sekolah (toko Harmoni Indonesia).'; document.getElementById('sup-asal').value = 'Penjahit sendiri'
+    const lj = _pj?.lama; if (lj?.hari > 0) { document.getElementById('sup-lama').value = lj.hari; toast(`Lama jahit ${lj.hari} hari — dihitung otomatis dari order → setoran di Sistem Penjahit`) } }
   scrollTo({ top: 0, behavior: 'smooth' }); document.getElementById('sup-lama').focus() }
 window.resetFormSupplier = () => { ['sup-nama', 'sup-wa', 'sup-lama', 'sup-cat', 'sup-asal'].forEach(i => document.getElementById(i).value = ''); document.getElementById('sup-nama').dataset.lama = ''; document.getElementById('sup-form-judul').textContent = '+ Tambah supplier' }
 window.ubahSupplier = id => { const s = supplierList.find(x => x.id === id); if (!s) return
@@ -837,7 +841,7 @@ function produkPjDari(p) {
 async function muatHargaPenjahit() {
   const d = hiDb(); if (!d) return _pj = null
   try { const [h, c] = await Promise.all([d.collection('harga_penjahit').doc('harmoni_indonesia').get(), d.collection('settings').doc('cocok_penjahit').get()])
-    _pj = h.exists ? { h: h.data().h || {}, at: h.data().updatedAt || '', cocok: (c.exists && c.data().m) || {} } : null
+    _pj = h.exists ? { h: h.data().h || {}, at: h.data().updatedAt || '', lama: h.data().lamaJahit || null, cocok: (c.exists && c.data().m) || {} } : null
   } catch (e) { console.warn('harga_penjahit', e); _pj = null }
   return _pj
 }
@@ -975,7 +979,7 @@ async function simpanCocokPj(ubah) {
 async function pasangSupplierPj(semua) {
   const produk = await produkSemua(), pilih = produk.filter(p => produkPjDari(p) && p.supplier !== SUP_PENJAHIT && (semua || !p.supplier || p.supplier === SUP_PJ_LAMA || /^nan$/i.test(p.supplier)))
   if (!pilih.length) return 0
-  await muatSupplier(); if (!supplierList.some(s => s.nama === SUP_PENJAHIT)) { await setDoc(doc(db, 'supplier', idSup(SUP_PENJAHIT)), { nama: SUP_PENJAHIT, lama: 0, wa: '', asal: 'Penjahit sendiri', catatan: 'Harga dari Sistem Penjahit (toko Harmoni Indonesia). Isi lama kirim = lama jahit.', updated_at: serverTimestamp() }); await muatSupplier(true) }
+  await muatSupplier(); if (!supplierList.some(s => s.nama === SUP_PENJAHIT)) { await setDoc(doc(db, 'supplier', idSup(SUP_PENJAHIT)), { nama: SUP_PENJAHIT, lama: +(_pj?.lama?.hari) || 0, wa: '', asal: 'Penjahit sendiri', catatan: 'Harga & lama jahit dari Sistem Penjahit Seragam Sekolah (toko Harmoni Indonesia).', updated_at: serverTimestamp() }); await muatSupplier(true) }
   for (let i = 0; i < pilih.length; i += 400) { const b = writeBatch(db); pilih.slice(i, i + 400).forEach(p => { b.update(doc(db, 'products', p.id), { supplier: SUP_PENJAHIT, updated_at: serverTimestamp() }); p.supplier = SUP_PENJAHIT }); await b.commit() }
   await bangunModalAnalitik(true, produk)
   return pilih.length
