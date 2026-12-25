@@ -12,6 +12,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<style>@media (max-width:700px){.btn-muat-penuh{display:none}}</style>
 </head>
 <body>
 
@@ -73,7 +74,7 @@
       <span class="icon">🔄</span> Rekonsiliasi Stok
     </button>
   </div>
-  <button onclick="muatUlangPenuh()" title="Ambil ulang semua produk dari server (biasanya tidak perlu — data diperbarui otomatis)" style="margin:6px 14px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:transparent;color:rgba(255,255,255,.8);font-size:11.5px;cursor:pointer">🔄 Muat ulang penuh</button>
+  <button class="btn-muat-penuh" onclick="muatUlangPenuh()" title="Ambil ulang semua produk dari server (biasanya tidak perlu — data diperbarui otomatis)" style="margin:6px 14px;padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,.25);background:transparent;color:rgba(255,255,255,.8);font-size:11.5px;cursor:pointer">🔄 Muat ulang penuh</button>
   <div class="sidebar-footer">harmoni © 2026</div>
 </nav>
 
@@ -690,7 +691,7 @@
 
 <div id="toast"></div>
 
-<script type="module" src="js/app.js?v=20261224b"></script>
+<script type="module" src="js/app.js?v=20261225a"></script>
 
 <script>
 const _fbCfg = {

@@ -48,3 +48,8 @@ Opname (hitung, scan +1, setujui/tolak, lama belum dihitung). Kalender musim (pe
 - **WAJIB**: setiap penulisan ke `products` (di app ini maupun Analitik) menyertakan `updated_at: serverTimestamp()`, kalau tidak perubahan tidak ikut ke perangkat lain sampai muat penuh 24 jam.
 - Jangan baca `getDocs(collection(db,'products'))` langsung — pakai `produkSemua()`. Nota: `notaSemua()` (cache per sesi; panggil `notaBasi()` setelah menambah/menghapus nota).
 - Uji: scratchpad `sm/hemat.cjs` (hitung dokumen dibaca per koleksi).
+
+## Supplier "PENJAHIT SERAGAM SEKOLAH" (dari Sistem Penjahit Seragam Sekolah)
+- `SUP_PENJAHIT = 'PENJAHIT SERAGAM SEKOLAH'` (dulu 'SISTEM PENJAHIT (HI)' = `SUP_PJ_LAMA`). Halaman Supplier menawarkan mendaftarkannya (isi lama jahit → dipakai Analitik); "NAN"/kosong dari nota disembunyikan.
+- Barang yang disetujui di kartu 🧵: `pasangSupplierPj(false)` memberi supplier utama penjahit bila belum punya supplier; tombol "⭐ Jadikan supplier utama" (`supplierUtamaPj`) menimpa supplier lain dengan konfirmasi.
+- Modal (`settings/modal_produk.m`) untuk barang yang disetujui = harga penjahit (bukan beli Olsera); `bangunModalAnalitik(true)` dipanggil setelah persetujuan.
